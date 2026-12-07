@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="90" height="20">
+  <rect width="90" height="20" rx="3" fill="#555"/>
+  <rect x="44" width="46" height="20" rx="3" fill="#4c1"/>
+  <rect x="44" width="4" height="20" fill="#4c1"/>
+  <g fill="#fff" font-family="DejaVu Sans,Verdana,sans-serif" font-size="11">
+    <text x="6" y="14">build</text>
+    <text x="50" y="14">passing</text>
+  </g>
+</svg>

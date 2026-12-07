@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="120" viewBox="0 0 1600 120">
+<rect width="1600" height="120" rx="12" fill="#1e1e2e"/>
+<line x1="60" y1="60" x2="1540" y2="60" stroke="#6c7086" stroke-width="4"/>
+<circle cx="60.0" cy="60" r="22" fill="#f38ba8"/>
+<text x="60.0" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">1</text>
+<circle cx="194.5" cy="60" r="22" fill="#fab387"/>
+<text x="194.5" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">2</text>
+<circle cx="329.1" cy="60" r="22" fill="#f9e2af"/>
+<text x="329.1" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">3</text>
+<circle cx="463.6" cy="60" r="22" fill="#a6e3a1"/>
+<text x="463.6" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">4</text>
+<circle cx="598.2" cy="60" r="22" fill="#89b4fa"/>
+<text x="598.2" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">5</text>
+<circle cx="732.7" cy="60" r="22" fill="#cba6f7"/>
+<text x="732.7" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">6</text>
+<circle cx="867.3" cy="60" r="22" fill="#f38ba8"/>
+<text x="867.3" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">7</text>
+<circle cx="1001.8" cy="60" r="22" fill="#fab387"/>
+<text x="1001.8" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">8</text>
+<circle cx="1136.4" cy="60" r="22" fill="#f9e2af"/>
+<text x="1136.4" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">9</text>
+<circle cx="1270.9" cy="60" r="22" fill="#a6e3a1"/>
+<text x="1270.9" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">10</text>
+<circle cx="1405.5" cy="60" r="22" fill="#89b4fa"/>
+<text x="1405.5" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">11</text>
+<circle cx="1540.0" cy="60" r="22" fill="#cba6f7"/>
+<text x="1540.0" y="67" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold" fill="#1e1e2e">12</text>
+</svg>

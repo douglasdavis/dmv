@@ -1,0 +1,18 @@
+[package]
+name = "dmv"
+version = "0.1.0"
+edition = "2024"
+description = "A glow-style terminal markdown viewer with inline SVG images via the kitty graphics protocol"
+license = "MIT"
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+clap = { version = "4.6.10", features = ["derive"] }
+comrak = { version = "1.3.0", default-features = false }
+imagesize = "0.15.0"
+libc = "0.2.191"
+resvg = "0.50.0"
+syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-fancy", "parsing"] }
+unicode-segmentation = "1.13.3"
+unicode-width = "0.2.3"
