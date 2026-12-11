@@ -30,18 +30,63 @@ pub fn transmit_and_place(out: &mut String, png: &[u8], cols: usize, rows: usize
     send(out, &format!("a=T,f=100,q=2,C=1,c={cols},r={rows}"), png);
 }
 
+/// Which replies the terminal sends to a command.
+#[derive(Clone, Copy)]
+pub enum Replies {
+    /// None at all: for output that nothing reads back.
+    None,
+    /// Errors only, such as `ENOENT` when a placement names an image the
+    /// terminal no longer has.
+    Errors,
+}
+
+impl Replies {
+    fn q(self) -> u8 {
+        match self {
+            Replies::None => 2,
+            Replies::Errors => 1,
+        }
+    }
+}
+
 /// Transmit an image to be placed later by id.
-pub fn transmit(out: &mut String, png: &[u8], id: u32) {
-    send(out, &format!("a=t,f=100,q=2,i={id}"), png);
+pub fn transmit(out: &mut String, png: &[u8], id: u32, replies: Replies) {
+    send(out, &format!("a=t,f=100,q={},i={id}", replies.q()), png);
 }
 
 /// Show the rows `y..y+h` (in pixels) of a transmitted image at the cursor,
 /// scaled into `cols`×`rows` cells.
-pub fn place(out: &mut String, id: u32, y: u32, w: u32, h: u32, cols: usize, rows: usize) {
+#[allow(clippy::too_many_arguments)]
+pub fn place(
+    out: &mut String,
+    id: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    cols: usize,
+    rows: usize,
+    replies: Replies,
+) {
     let _ = write!(
         out,
-        "\x1b_Ga=p,i={id},x=0,y={y},w={w},h={h},c={cols},r={rows},C=1,q=2\x1b\\"
+        "\x1b_Ga=p,i={id},x=0,y={y},w={w},h={h},c={cols},r={rows},C=1,q={}\x1b\\",
+        replies.q()
     );
+}
+
+/// A terminal's reply to a graphics command, from the body of the APC
+/// string (between `ESC _` and `ESC \`), as (image id, error code). The code
+/// is the message up to its first colon: `OK`, `ENOENT`, `EINVAL`, ...
+pub fn parse_reply(body: &[u8]) -> Option<(u32, String)> {
+    let s = std::str::from_utf8(body).ok()?.strip_prefix('G')?;
+    let (control, message) = s.split_once(';')?;
+    let id = control
+        .split(',')
+        .find_map(|kv| kv.strip_prefix("i="))?
+        .parse()
+        .ok()?;
+    let code = message.split(':').next().unwrap_or_default().trim();
+    Some((id, code.to_string()))
 }
 
 /// Remove every placement on screen, keeping image data for reuse.
@@ -66,5 +111,21 @@ mod tests {
         assert_eq!(s.matches("\x1b_G").count(), 2);
         assert!(s.starts_with("\x1b_Ga=T,f=100,q=2,C=1,c=3,r=2,m=1;"));
         assert!(s.contains("\x1b\\\x1b_Gm=0;"));
+    }
+
+    #[test]
+    fn parses_replies() {
+        // kitty's wording, and Ghostty's.
+        assert_eq!(
+            parse_reply(b"Gi=77;ENOENT:Put command refers to non-existent image with id: 77"),
+            Some((77, "ENOENT".into()))
+        );
+        assert_eq!(
+            parse_reply(b"Gi=5,p=2;ENOENT: image not found"),
+            Some((5, "ENOENT".into()))
+        );
+        assert_eq!(parse_reply(b"Gi=31;OK"), Some((31, "OK".into())));
+        assert_eq!(parse_reply(b"G;EINVAL"), None);
+        assert_eq!(parse_reply(b"Xi=1;OK"), None);
     }
 }

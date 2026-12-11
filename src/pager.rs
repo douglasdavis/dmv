@@ -84,7 +84,13 @@ enum Key {
     /// A left click at (column, row), counted from 1.
     Click(usize, usize),
     Ctrl(u8),
+    /// Not a key: the terminal's reply about an image, as (id, error code).
+    Graphics(u32, String),
 }
+
+/// How long the rest of an escape sequence may take to arrive before a lone
+/// ESC counts as the Esc key.
+const ESC_WAIT: Duration = Duration::from_millis(50);
 
 const HELP: &[(&str, &str)] = &[
     ("j  k  ↓  ↑", "scroll one line"),
@@ -114,6 +120,11 @@ struct Pager<'a> {
     selected: Option<usize>,
     history: Vec<Visit>,
     transmitted: HashSet<usize>,
+    /// Images sent again since the last key because the terminal had lost
+    /// them.
+    resent: HashSet<usize>,
+    /// Images the terminal would not take. They are not sent again.
+    refused: HashSet<usize>,
     id_base: u32,
     query: String,
     prompt: Option<String>,
@@ -158,6 +169,8 @@ pub fn run(
         selected: None,
         history: Vec::new(),
         transmitted: HashSet::new(),
+        resent: HashSet::new(),
+        refused: HashSet::new(),
         id_base: 0x4d00_0000 | ((std::process::id() & 0xffff) << 8),
         query: String::new(),
         prompt: None,
@@ -198,31 +211,79 @@ impl Pager<'_> {
 
     fn main_loop(&mut self, fd: i32) -> io::Result<()> {
         let mut buf: Vec<u8> = Vec::new();
+        let mut redraw = true;
         loop {
-            self.draw()?;
+            if redraw {
+                self.draw()?;
+            }
+            let mut keys = Vec::new();
             loop {
                 if term::take_resized() {
                     self.reflow();
                     self.draw()?;
                 }
-                if term::poll_readable(fd, Duration::from_millis(250)) {
+                // Left over in `buf` is the start of an escape sequence: give
+                // the rest a moment to arrive. A lone ESC is the Esc key.
+                let wait = if buf.is_empty() {
+                    Duration::from_millis(250)
+                } else {
+                    ESC_WAIT
+                };
+                if term::poll_readable(fd, wait) {
+                    let mut chunk = [0u8; 4096];
+                    let n = term::read_some(fd, &mut chunk);
+                    if n == 0 {
+                        return Ok(());
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    let used;
+                    (keys, used) = parse_keys(&buf);
+                    buf.drain(..used);
+                    break;
+                }
+                if !buf.is_empty() {
+                    if buf == b"\x1b" {
+                        keys.push(Key::Esc);
+                    }
+                    buf.clear();
                     break;
                 }
             }
-            let mut chunk = [0u8; 4096];
-            let n = term::read_some(fd, &mut chunk);
-            if n == 0 {
-                return Ok(());
-            }
-            buf.extend_from_slice(&chunk[..n]);
-            let (keys, used) = parse_keys(&buf);
-            buf.drain(..used);
+            redraw = false;
             for k in keys {
+                if let Key::Graphics(id, code) = k {
+                    redraw |= self.image_reply(id, &code);
+                    continue;
+                }
+                redraw = true;
+                self.resent.clear();
                 if !self.handle(k) {
                     return Ok(());
                 }
             }
         }
+    }
+
+    /// Handle the terminal's reply about image `id`, and say whether to
+    /// redraw. Only errors are asked for. ENOENT means the terminal no
+    /// longer has the image: when its image storage fills up, it evicts
+    /// images that are not on screen, so send this one again. That happens
+    /// at most once per key, so two images that can't fit together are not
+    /// sent back and forth forever. Any other error means the terminal
+    /// would not take the image at all, so it is not sent again.
+    fn image_reply(&mut self, id: u32, code: &str) -> bool {
+        let Some(i) = id.checked_sub(self.id_base).map(|i| i as usize) else {
+            return false;
+        };
+        if i >= self.doc.images.len() || code == "OK" || self.refused.contains(&i) {
+            return false;
+        }
+        self.transmitted.remove(&i);
+        if code != "ENOENT" {
+            self.refused.insert(i);
+            return false;
+        }
+        self.resent.insert(i)
     }
 
     fn reflow(&mut self) {
@@ -595,17 +656,31 @@ impl Pager<'_> {
                 if c.row != 0 && y != 0 {
                     continue;
                 }
+                if self.refused.contains(&c.id) {
+                    continue;
+                }
                 let img = &self.doc.images[c.id];
                 let id = self.id_base + c.id as u32;
+                // Errors come back as input (see `image_reply`), so an image
+                // the terminal has dropped can be sent again.
                 if self.transmitted.insert(c.id) {
-                    kitty::transmit(s, &img.png, id);
+                    kitty::transmit(s, &img.png, id, kitty::Replies::Errors);
                 }
                 let rows = (img.rows - c.row).min(h - y);
                 let rows_px = |r: usize| (r as u64 * img.px_h as u64 / img.rows as u64) as u32;
                 let y0 = rows_px(c.row);
                 let y1 = rows_px(c.row + rows);
                 let _ = write!(s, "\x1b[{};{}H", y + 1, c.col + 1);
-                kitty::place(s, id, y0, img.px_w, y1 - y0, img.cols, rows);
+                kitty::place(
+                    s,
+                    id,
+                    y0,
+                    img.px_w,
+                    y1 - y0,
+                    img.cols,
+                    rows,
+                    kitty::Replies::Errors,
+                );
             }
         }
     }
@@ -771,11 +846,21 @@ fn parse_keys(buf: &[u8]) -> (Vec<Key>, usize) {
         match b {
             0x1b => {
                 if i + 1 >= buf.len() {
-                    keys.push(Key::Esc);
-                    i += 1;
-                    continue;
+                    // The Esc key, or the start of a sequence split across
+                    // reads. The caller decides once it has waited.
+                    break;
                 }
                 match buf[i + 1] {
+                    b'_' => {
+                        // An APC string, such as a kitty graphics reply,
+                        // ends with ST (ESC \).
+                        let Some(len) = buf[i + 2..].windows(2).position(|w| w == b"\x1b\\") else {
+                            break;
+                        };
+                        let body = &buf[i + 2..i + 2 + len];
+                        i += 4 + len;
+                        keys.extend(kitty::parse_reply(body).map(|(id, c)| Key::Graphics(id, c)));
+                    }
                     b'[' => {
                         let Some(len) = buf[i + 2..].iter().position(|c| (0x40..=0x7e).contains(c))
                         else {
@@ -877,7 +962,7 @@ mod tests {
 
     #[test]
     fn keys() {
-        let (k, n) = parse_keys(b"j\x1b[A\x1b[6~\x1b[<65;3;4M\x03\x1b");
+        let (k, n) = parse_keys(b"j\x1b[A\x1b[6~\x1b[<65;3;4M\x03\x1b\x1b[A");
         assert_eq!(
             k,
             vec![
@@ -886,13 +971,27 @@ mod tests {
                 Key::PageDown,
                 Key::WheelDown,
                 Key::Ctrl(b'c'),
-                Key::Esc
+                Key::Esc,
+                Key::Up,
             ]
         );
-        assert_eq!(n, 20);
+        assert_eq!(n, 23);
         let (k, n) = parse_keys(b"\x1b[5");
         assert!(k.is_empty());
         assert_eq!(n, 0);
+        // A trailing ESC may begin a sequence still on its way: left unread.
+        let (k, n) = parse_keys(b"j\x1b");
+        assert_eq!(k, vec![Key::Char('j')]);
+        assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn graphics_replies() {
+        let (k, n) = parse_keys(b"\x1b_Gi=9;ENOENT: image not found\x1b\\j\x1b_Gi=3;OK");
+        assert_eq!(k, vec![Key::Graphics(9, "ENOENT".into()), Key::Char('j')]);
+        // The second reply hasn't ended yet, so none of it is read: its
+        // letters must not turn into keys.
+        assert_eq!(n, 33);
     }
 
     #[test]

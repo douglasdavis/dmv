@@ -78,11 +78,20 @@ pub fn format(
                 } else {
                     let id = id_base + c.id as u32;
                     if sent.insert(c.id) {
-                        kitty::transmit(&mut out, &img.png, id);
+                        kitty::transmit(&mut out, &img.png, id, kitty::Replies::None);
                     }
                     let px = |r: usize| (r as u64 * img.px_h as u64 / img.rows as u64) as u32;
                     let (y0, y1) = (px(c.row), px(c.row + rows));
-                    kitty::place(&mut out, id, y0, img.px_w, y1 - y0, img.cols, rows);
+                    kitty::place(
+                        &mut out,
+                        id,
+                        y0,
+                        img.px_w,
+                        y1 - y0,
+                        img.cols,
+                        rows,
+                        kitty::Replies::None,
+                    );
                 }
                 out.push_str("\x1b8");
             }
